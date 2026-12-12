@@ -1,0 +1,12 @@
+{
+  "topics": [
+    { "title": "How LLMs Work", "summary": "A model is a function that predicts the next token." },
+    { "title": "Tokens & Context Windows", "summary": "Text is cut into tokens and the window has a fixed size." },
+    { "title": "Sampling & Determinism", "summary": "Output varies because of sampling, even with temperature 0." },
+    { "title": "Prompt Engineering", "summary": "Clear instructions and few-shot examples get better results." },
+    { "title": "Structured Output", "summary": "JSON mode and constrained decoding make output reliable." },
+    { "title": "LLM APIs", "summary": "Requests and responses are simple HTTP calls." },
+    { "title": "Hallucination", "summary": "Models guess and can invent facts when they lack data." },
+    { "title": "Embeddings & Search", "summary": "Embeddings store meaning so similar items are easy to find." }
+  ]
+}
