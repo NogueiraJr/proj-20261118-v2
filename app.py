@@ -28,7 +28,6 @@ RESET = "\033[0m"
 def connect():
     """Open the database and make sure the topics table exists."""
     conn = sqlite3.connect(DB_NAME)
-    # Added metadata column to store AI generation details
     conn.execute(
         "CREATE TABLE IF NOT EXISTS topics ("
         "id INTEGER PRIMARY KEY, "
@@ -66,21 +65,28 @@ def summarize(title, fallback):
         
         response_text = payload["response"].strip()
         
-        # Calculate some metrics from the response
+        # Calculate metrics and extract token samples (IDs from the context)
         duration_sec = payload.get("total_duration", 0) / 1e9
-        tokens = payload.get("eval_count", 0)
-        tps = tokens / duration_sec if duration_sec > 0 else 0
+        eval_count = payload.get("eval_count", 0)
+        tps = eval_count / duration_sec if duration_sec > 0 else 0
+        
+        # 'context' contains the token IDs of the full interaction
+        context_ids = payload.get("context", [])
+        # Sample the last 8 tokens (usually where the response ends)
+        token_samples = context_ids[-8:] if len(context_ids) >= 8 else context_ids
         
         meta = {
             "source": "AI (Ollama)",
             "model": OLLAMA_MODEL,
-            "tokens": tokens,
+            "tokens_generated": eval_count,
             "duration": f"{duration_sec:.2f}s",
-            "speed": f"{tps:.1f} tokens/s"
+            "speed": f"{tps:.1f} tokens/s",
+            "token_ids": token_samples,
+            "total_context": len(context_ids)
         }
         
-        print(f"    {DIM}AI generated a unique summary using its internal training data.{RESET}")
-        print(f"    {DIM}[Technical Info: {tokens} tokens generated in {duration_sec:.2f}s]{RESET}")
+        print(f"    {DIM}Summary generated. Raw output processed as discrete numerical tokens.{RESET}")
+        print(f"    {DIM}[Technical: {eval_count} tokens | Speed: {tps:.1f} t/s | Samples: {token_samples}]{RESET}")
         
         return response_text, json.dumps(meta)
         
@@ -100,13 +106,13 @@ def init_db():
         print(f"{YELLOW}Error: {DATA_FILE} not found.{RESET}")
         return
 
-    print(f"{BLUE}[2/3]{RESET} Generating summaries and technical data using AI...")
+    print(f"{BLUE}[2/3]{RESET} Generating summaries and deep AI metrics...")
     topics_to_save = []
     for t in data["topics"]:
         summary, meta_str = summarize(t["title"], t["summary"])
         topics_to_save.append((t["title"], summary, meta_str))
 
-    print(f"{BLUE}[3/3]{RESET} Saving data and metadata to {DB_NAME}...")
+    print(f"{BLUE}[3/3]{RESET} Saving knowledge and token metadata to {DB_NAME}...")
     conn = connect()
     conn.execute("DROP TABLE IF EXISTS topics")
     conn.execute(
@@ -119,11 +125,11 @@ def init_db():
     conn.commit()
     conn.close()
     
-    print(f"\n{GREEN}✔ Success!{RESET} Database is populated with AI-generated content.")
+    print(f"\n{GREEN}✔ Success!{RESET} Knowledge base updated with real-time AI inference data.")
 
 
 def list_topics():
-    """Print the stored topics with their summaries and AI technical info."""
+    """Print the stored topics with deep AI technical insights."""
     conn = connect()
     rows = conn.execute("SELECT title, summary, metadata FROM topics ORDER BY id").fetchall()
     conn.close()
@@ -132,19 +138,19 @@ def list_topics():
         print(f"{YELLOW}Database is empty. Run 'python app.py init' first.{RESET}")
         return
 
-    print(f"\n{BLUE}=== LLM Fundamentals: AI-Enhanced Knowledge Base ==={RESET}\n")
+    print(f"\n{BLUE}=== LLM Fundamentals: Deep AI Insights ==={RESET}\n")
     for title, summary, meta_str in rows:
         meta = json.loads(meta_str)
         
         print(f"{GREEN}• {title}{RESET}")
         print(f"  {summary}")
         
-        # Display the extra explanation and technical info
         if meta.get("source") == "AI (Ollama)":
-            print(f"  {DIM}└ Explanation: This definition was interpreted by {meta['model']} in real-time.{RESET}")
-            print(f"  {DIM}└ AI Stats: {meta['tokens']} tokens | {meta['speed']} | {meta['duration']}{RESET}\n")
+            print(f"  {DIM}└ Real-time Interpretation: Handled by {meta['model']}.{RESET}")
+            print(f"  {DIM}└ Token Stream Samples: {meta['token_ids']} (Last {len(meta['token_ids'])} IDs){RESET}")
+            print(f"  {DIM}└ Performance: {meta['tokens_generated']} tokens generated at {meta['speed']} ({meta['duration']}){RESET}\n")
         else:
-            print(f"  {DIM}└ Explanation: Static fallback used because the AI model was not responding.{RESET}\n")
+            print(f"  {DIM}└ Data Source: Static fallback file.{RESET}\n")
 
 
 def main():
