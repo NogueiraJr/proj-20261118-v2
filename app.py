@@ -11,11 +11,17 @@ import sqlite3
 import sys
 import urllib.request
 
+# Configuration
 DB_NAME = "topics.db"
 DATA_FILE = "data.json"
-
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "granite4.1:3b")
+
+# Colors for terminal output
+BLUE = "\033[94m"
+GREEN = "\033[92m"
+YELLOW = "\033[93m"
+RESET = "\033[0m"
 
 
 def connect():
@@ -47,29 +53,47 @@ def ask_ollama(prompt):
 
 def summarize(title, fallback):
     """Get the summary for a topic, asking ollama when it is reachable."""
-    prompt = "Explain in one short sentence, in simple terms, what the following topic is about: " + title
+    prompt = f"Explain in one short sentence, in simple terms, what the following topic is about: {title}"
+    
+    print(f"  {BLUE}→{RESET} Processing topic: {YELLOW}{title}{RESET}")
+    
     try:
-        return ask_ollama(prompt)
+        print(f"    {BLUE}◌{RESET} Asking AI ({OLLAMA_MODEL})... ", end="", flush=True)
+        result = ask_ollama(prompt)
+        print(f"{GREEN}Done!{RESET}")
+        return result
     except Exception:
-        # ollama is not running; keep the summary from data.json
+        print(f"{YELLOW}Skipped (AI not available, using fallback).{RESET}")
         return fallback
 
 
 def init_db():
     """Create the database and fill it with the topics from data.json."""
-    with open(DATA_FILE) as f:
-        data = json.load(f)
+    print(f"\n{BLUE}[1/3]{RESET} Loading initial data from {DATA_FILE}...")
+    try:
+        with open(DATA_FILE) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        print(f"{YELLOW}Error: {DATA_FILE} not found.{RESET}")
+        return
 
-    conn = connect()
-    conn.execute("DELETE FROM topics")
+    print(f"{BLUE}[2/3]{RESET} Generating summaries using AI (this may take a minute)...")
+    topics_to_save = []
     for t in data["topics"]:
         summary = summarize(t["title"], t["summary"])
-        conn.execute(
-            "INSERT INTO topics (title, summary) VALUES (?, ?)",
-            (t["title"], summary),
-        )
+        topics_to_save.append((t["title"], summary))
+
+    print(f"{BLUE}[3/3]{RESET} Saving data to {DB_NAME}...")
+    conn = connect()
+    conn.execute("DELETE FROM topics")
+    conn.executemany(
+        "INSERT INTO topics (title, summary) VALUES (?, ?)",
+        topics_to_save,
+    )
     conn.commit()
     conn.close()
+    
+    print(f"\n{GREEN}✔ Success!{RESET} Database is ready. Run 'python app.py list' to see it.")
 
 
 def list_topics():
@@ -78,15 +102,20 @@ def list_topics():
     rows = conn.execute("SELECT title, summary FROM topics ORDER BY id").fetchall()
     conn.close()
 
+    if not rows:
+        print(f"{YELLOW}Database is empty. Run 'python app.py init' first.{RESET}")
+        return
+
+    print(f"\n{BLUE}=== LLM Fundamentals Topics ==={RESET}\n")
     for title, summary in rows:
-        print(title)
-        print("  " + summary)
+        print(f"{GREEN}• {title}{RESET}")
+        print(f"  {summary}\n")
 
 
 def main():
     """Run the command given on the command line."""
     if len(sys.argv) < 2:
-        print("usage: python app.py init | list")
+        print(f"Usage: {BLUE}python app.py init | list{RESET}")
         sys.exit(1)
 
     command = sys.argv[1]
@@ -96,7 +125,7 @@ def main():
     elif command == "list":
         list_topics()
     else:
-        print("unknown command: " + command)
+        print(f"{YELLOW}Unknown command: {command}{RESET}")
         sys.exit(1)
 
 
