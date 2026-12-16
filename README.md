@@ -47,6 +47,31 @@ docker build -t proj-20261118-v2 .
 docker run --rm --network host -v $(pwd):/app proj-20261118-v2 python app.py init
 docker run --rm --network host -v $(pwd):/app proj-20261118-v2 python app.py list
 ```
-
 The container image only needs Python, so it does not depend on the host
 environment.
+
+<img width="458" height="189" alt="image" src="https://github.com/user-attachments/assets/5dfec72a-1298-40ea-bbf8-d8843bb35d2b" />
+
+<img width="937" height="751" alt="image" src="https://github.com/user-attachments/assets/f3bca70d-9046-413e-a325-084cf001697e" />
+
+<img width="1711" height="874" alt="image" src="https://github.com/user-attachments/assets/05da19f3-54bf-4929-baae-d4f4d9097f07" />
+
+## Local AI Setup — Sanitized Log Summary
+
+I'm running a local LLM inference stack on a laptop to process information with a small language model. The log below shows the model being loaded and serving a few short generation requests over the local API.
+
+### Stack
+
+- **Ollama** (Go server) + **`llama-server`** backend (llama.cpp build)
+- **Model:** Granite 4.1 3B, GGUF Q4_K (≈1.95 GiB, ~4.93 BPW), 40 layers, 2560 embedding dim, 131k train context
+- **Runtime context:** 4096 tokens, batch/ubatch 512, no mmap (host memory pressure), flash-attn off, chatml template
+- **Hardware:** x86_64 laptop CPU + a single consumer/prosumer NVIDIA GPU (≈4 GiB VRAM class), ~16 GiB system RAM
+- **Inference split:** ~35 of 41 layers offloaded to GPU; remaining layers + KV cache spill to host memory
+
+### What Happened
+
+- The model was loaded and the server came up in **~8.3 s**.
+- A handful of short `POST /api/generate` calls were served sequentially on a single slot, with prompt-cache reuse between similar prompts.
+- **Prompt eval:** ~500–1200 ms for 7–31 tokens (~10–26 tok/s)
+- **Generation:** ~1.8–3.3 s for 18–33 tokens (~7–10 tok/s)
+- **End-to-end request latency:** ~2.8–6.5 s per short request
